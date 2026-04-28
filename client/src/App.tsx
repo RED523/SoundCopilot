@@ -10,7 +10,7 @@ import {
   Square,
   Volume2
 } from "lucide-react";
-import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, FormEvent, PointerEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { AppState, Message, PlayerState, ThemeMode, Track } from "../../shared/types";
 import { connectStream, getState, playTrack, sendChat, updatePlayer } from "./api";
 
@@ -200,7 +200,7 @@ export function App() {
         <header className="topbar">
           <div className="brand">
             <img src="/avatar.svg" alt="" />
-            <span>SoundCopilot</span>
+            <DotMatrixText value="SoundCopilot" variant="brand" />
           </div>
           <div className="top-actions">
             <button className="ghost-button">LOGIN</button>
@@ -216,7 +216,7 @@ export function App() {
         </header>
 
         <section className="hero-panel">
-          <div className="clock">{clock.time}</div>
+          <DotMatrixText value={clock.time} variant="clock" className="clock" />
           <div className="weekday">{clock.weekday}</div>
           <div className="date">{clock.date}</div>
           <div className="on-air">
@@ -227,7 +227,9 @@ export function App() {
 
         <section className="transport">
           <div className="track-label">
-            <div className="bars"><i /><i /><i /><i /></div>
+            <div className={`bars ${player.isPlaying ? "is-playing" : ""}`} aria-hidden="true">
+              <i /><i /><i /><i />
+            </div>
             <div>
               <strong>{player.currentTrack?.title ?? "No track"}</strong>
               <span>{player.currentTrack?.artist ?? "Ask SoundCopilot for a set"}</span>
@@ -379,5 +381,160 @@ function Stat({ label, value }: { label: string; value: string }) {
       <span>{label}</span>
       <strong>{value}</strong>
     </div>
+  );
+}
+
+type DotMatrixVariant = "brand" | "clock";
+
+const dotGlyphs: Record<string, string[]> = {
+  "0": ["111", "101", "101", "101", "101", "101", "111"],
+  "1": ["010", "110", "010", "010", "010", "010", "111"],
+  "2": ["111", "001", "001", "111", "100", "100", "111"],
+  "3": ["111", "001", "001", "111", "001", "001", "111"],
+  "4": ["101", "101", "101", "111", "001", "001", "001"],
+  "5": ["111", "100", "100", "111", "001", "001", "111"],
+  "6": ["111", "100", "100", "111", "101", "101", "111"],
+  "7": ["111", "001", "001", "010", "010", "010", "010"],
+  "8": ["111", "101", "101", "111", "101", "101", "111"],
+  "9": ["111", "101", "101", "111", "001", "001", "111"],
+  ":": ["0", "1", "1", "0", "1", "1", "0"],
+  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+  B: ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+  C: ["01111", "10000", "10000", "10000", "10000", "10000", "01111"],
+  D: ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+  F: ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+  G: ["01111", "10000", "10000", "10011", "10001", "10001", "01111"],
+  H: ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+  I: ["111", "010", "010", "010", "010", "010", "111"],
+  J: ["00111", "00010", "00010", "00010", "10010", "10010", "01100"],
+  K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+  P: ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+  Q: ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
+  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+  S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+  T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+  V: ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+  W: ["10001", "10001", "10001", "10101", "10101", "10101", "01010"],
+  X: ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
+  Y: ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+  Z: ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
+  " ": ["000", "000", "000", "000", "000", "000", "000"]
+};
+
+function DotMatrixText({
+  value,
+  variant,
+  className = ""
+}: {
+  value: string;
+  variant: DotMatrixVariant;
+  className?: string;
+}) {
+  const characters = value.toUpperCase().split("");
+  const matrixRef = useRef<HTMLSpanElement>(null);
+  const frameRef = useRef<number | null>(null);
+  const pointerRef = useRef({ x: 0, y: 0 });
+  const [isPointerActive, setIsPointerActive] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+    };
+  }, []);
+
+  function scheduleInfluenceUpdate() {
+    if (frameRef.current !== null) return;
+
+    frameRef.current = window.requestAnimationFrame(() => {
+      frameRef.current = null;
+      updateDotInfluence();
+    });
+  }
+
+  function updateDotInfluence() {
+    const matrix = matrixRef.current;
+    if (!matrix) return;
+
+    const matrixRect = matrix.getBoundingClientRect();
+    const radius = variant === "clock"
+      ? Math.max(132, matrixRect.width * 0.18)
+      : Math.max(64, matrixRect.width * 0.16);
+    const dots = matrix.querySelectorAll<HTMLElement>(".dot.on");
+
+    dots.forEach((dot) => {
+      const rect = dot.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const distance = Math.hypot(centerX - pointerRef.current.x, centerY - pointerRef.current.y);
+      const normalized = Math.max(0, 1 - distance / radius);
+      const eased = normalized * normalized * (3 - 2 * normalized);
+      dot.style.setProperty("--lift", eased.toFixed(3));
+    });
+  }
+
+  function resetDotInfluence() {
+    const matrix = matrixRef.current;
+    if (!matrix) return;
+
+    matrix.querySelectorAll<HTMLElement>(".dot.on").forEach((dot) => {
+      dot.style.setProperty("--lift", "0");
+    });
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLSpanElement>) {
+    const matrix = matrixRef.current;
+    if (!matrix) return;
+
+    const rect = matrix.getBoundingClientRect();
+    pointerRef.current = { x: event.clientX, y: event.clientY };
+    matrix.style.setProperty("--glow-x", `${event.clientX - rect.left}px`);
+    matrix.style.setProperty("--glow-y", `${event.clientY - rect.top}px`);
+    setIsPointerActive(true);
+    scheduleInfluenceUpdate();
+  }
+
+  function handlePointerLeave() {
+    setIsPointerActive(false);
+    resetDotInfluence();
+  }
+
+  return (
+    <span
+      className={`dot-matrix dot-matrix--${variant} ${isPointerActive ? "is-pointer-active" : ""} ${className}`}
+      ref={matrixRef}
+      role="img"
+      aria-label={value}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+    >
+      {characters.map((character, characterIndex) => {
+        const rows = dotGlyphs[character] ?? dotGlyphs[" "];
+        const columns = rows[0]?.length ?? 3;
+        return (
+          <span
+            className="dot-character"
+            key={`${character}-${characterIndex}`}
+            style={{ "--dot-cols": columns } as CSSProperties}
+            aria-hidden="true"
+          >
+            {rows.flatMap((row, rowIndex) =>
+              row.split("").map((cell, columnIndex) => (
+                <span
+                  className={cell === "1" ? "dot on" : "dot"}
+                  key={`${rowIndex}-${columnIndex}`}
+                  aria-hidden="true"
+                />
+              ))
+            )}
+          </span>
+        );
+      })}
+    </span>
   );
 }
