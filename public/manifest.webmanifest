@@ -1,0 +1,9 @@
+{
+  "name": "SoundCopilot",
+  "short_name": "SoundCopilot",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050807",
+  "theme_color": "#050807",
+  "icons": []
+}
